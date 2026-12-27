@@ -1,0 +1,12 @@
+const $=s=>document.querySelector(s);let selected=null,booking=null;
+const date=new Date();date.setDate(date.getDate()+1);$('#date').value=date.toISOString().slice(0,10);
+async function request(path,body){const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
+async function loadSlots(){
+ selected=null;$('#submit').disabled=true;$('#slots').replaceChildren();
+ try{const data=await request('/api/slots?date='+encodeURIComponent($('#date').value));for(const slot of data.slots){
+ const b=document.createElement('button');b.type='button';b.textContent=slot.available?slot.time:slot.time+' booked';b.disabled=!slot.available;b.onclick=()=>{for(const el of $('#slots').children){el.classList.remove('selected');el.setAttribute('aria-pressed','false')}b.classList.add('selected');b.setAttribute('aria-pressed','true');selected=slot.time;$('#submit').disabled=!!booking};$('#slots').append(b)}}catch(e){$('#error').textContent=e.message}
+}
+async function init(){try{const data=await request('/api/services');for(const s of data.services){const opt=document.createElement('option');opt.value=s.id;opt.textContent=s.name+' · '+s.duration+' min';$('#service').append(opt)};await loadSlots()}catch(e){$('#error').textContent=e.message}}
+$('#date').onchange=loadSlots;$('#book').onsubmit=async e=>{e.preventDefault();if(!selected||booking)return;$('#submit').disabled=true;$('#error').textContent='';const time=selected;
+try{const d=new FormData(e.currentTarget);booking=await request('/api/bookings',{date:d.get('date'),time,service:d.get('service'),name:d.get('name')});$('#summary').replaceChildren();for(const [label,val] of Object.entries({Name:booking.name,Date:booking.date,Time:booking.time,Reference:booking.id})){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=val;$('#summary').append(dt,dd)}$('#empty').hidden=true;$('#confirmed').hidden=false;}catch(err){$('#error').textContent=err.message}finally{await loadSlots()}};
+$('#cancel').onclick=async()=>{if(!booking)return;$('#cancel').disabled=true;try{await request('/api/cancel',{id:booking.id,cancelCode:booking.cancelCode});booking=null;$('#confirmed').hidden=true;$('#empty').hidden=false;$('#empty').textContent='Reservation cancelled. You can book again.';await loadSlots()}catch(e){$('#error').textContent=e.message}finally{$('#cancel').disabled=false}};init();
